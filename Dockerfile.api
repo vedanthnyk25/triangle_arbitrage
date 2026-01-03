@@ -1,0 +1,24 @@
+FROM golang:1.23-alpine AS builder
+
+WORKDIR /app
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# Build the specific binary for the API
+# Notice the path: cmd/api/main.go
+RUN go build -o api_binary cmd/api/main.go
+
+# --- Final Stage ---
+FROM alpine:latest
+
+WORKDIR /root/
+
+COPY --from=builder /app/api_binary .
+
+# Expose the API port
+EXPOSE 3000
+
+CMD ["./api_binary"]

@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # 1. The Data Store (Queue)
+  redis:
+    image: redis:alpine
+    container_name: trib-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    restart: always
+
+  # 2. (Optional) GUI to view your Redis data easily
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: trib-gui
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis
+
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    container_name: trib-engine
+    depends_on:
+      - redis
+    environment:
+      - REDIS_ADDR=redis:6379  # Uses the service name 'redis'
+    restart: always
+    networks:
+      - trib-net
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: trib-api
+    ports:
+      - "3000:3000" 
+    depends_on:
+      - redis
+    environment:
+      - REDIS_ADDR=redis:6379
+    restart: always
+    networks:
+      - trib-net
+
+volumes:
+  redis_data:
+
+networks:
+  trib-net:
+    driver: bridge

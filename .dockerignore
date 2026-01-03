@@ -1,0 +1,6 @@
+# .dockerignore
+.git
+bin
+tmp
+*.md
+docker-compose.yaml

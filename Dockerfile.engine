@@ -1,0 +1,27 @@
+# Start from a small, secure Go image
+FROM golang:1.23-alpine AS builder
+
+# Set working directory inside the container
+WORKDIR /app
+
+# Copy dependency files first (better caching)
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy the entire source code
+COPY . .
+
+# Build the specific binary for the Engine
+# Notice the path: cmd/engine/main.go
+RUN go build -o engine_binary cmd/engine/main.go
+
+# --- Final Stage ---
+FROM alpine:latest
+
+WORKDIR /root/
+
+# Copy the binary from the builder stage
+COPY --from=builder /app/engine_binary .
+
+# Command to run when the container starts
+CMD ["./engine_binary"]
