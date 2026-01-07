@@ -41,6 +41,38 @@ func main() {
 		return c.SendString("API is healthy")
 	})
 
+	app.Get("/balance", func(c *fiber.Ctx) error {
+		val, err:= redisClient.Get(context.Background(), "wallet:usdt").Result()
+		if err == redis.Nil {
+			return c.JSON(fiber.Map{"balance":"0.00"})
+		} else if err != nil {
+			return c.Status(500).SendString("Error fetching balance: " + err.Error())
+		}
+
+		return c.JSON(fiber.Map{"balance":val})
+	})
+
+	app.Get("/trades", func(c *fiber.Ctx) error {
+		val, err := redisClient.LRange(context.Background(), "trade:history", 0, 49).Result()
+		if err != nil {
+			return c.Status(500).SendString("Error fetching data: " + err.Error())
+		}
+		
+		var trades []models.Trade
+
+		for _, v := range val {
+			var trade models.Trade
+			if err := json.Unmarshal([]byte(v), &trade); err != nil {
+				continue
+			}
+			trades = append(trades, trade)
+		}
+		if trades == nil {
+			trades = []models.Trade{}
+		}
+		return c.JSON(trades)
+	})
+
 	app.Get("/opportunities", func(c *fiber.Ctx) error {
 		val, err := redisClient.LRange(context.Background(), "arb:history", 0, 49).Result()
 		if err != nil {
@@ -59,6 +91,19 @@ func main() {
 			opps = []models.Opportunity{}
 		}
 		return c.JSON(opps)
+	})
+
+	app.Get("/monitor", func(c *fiber.Ctx) error {
+		val, err := redisClient.Get(context.Background(), "dashboard:monitor").Result()
+		if err == redis.Nil {
+			return c.JSON(fiber.Map{
+				"path": []string{"USDT", "BTC", "ETH", "USDT"},
+				"return": "0.0000",
+			})
+		}
+
+		c.Set("Content-Type", "application/json")
+		return c.SendString(val)
 	})
 
 	go func() {

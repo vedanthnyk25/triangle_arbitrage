@@ -64,7 +64,7 @@ func (g *Graph) UpdatePrice(base, quote string, bid, ask decimal.Decimal) {
 func (g *Graph) reconstructPath(endNode string, parent map[string]string) []string {
 	path := []string{}
 	curr := endNode
-	
+
 	// We go back N times to ensure we are inside the cycle.
 	for i := 0; i < len(g.Nodes); i++ {
 		curr = parent[curr]
@@ -73,15 +73,40 @@ func (g *Graph) reconstructPath(endNode string, parent map[string]string) []stri
 	startNode := curr
 	path = append(path, startNode)
 	next := parent[startNode]
-	
+
 	for next != startNode {
 		path = append(path, next)
 		next = parent[next]
 	}
-	path = append(path, startNode) 
-	
+	path = append(path, startNode)
+
 	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
 		path[i], path[j] = path[j], path[i]
 	}
 	return path
+}
+
+func (g *Graph) CalculatePath(path []string) decimal.Decimal {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+
+	totalRate := decimal.NewFromInt(1)
+
+	fee := decimal.NewFromFloat(0.999)
+
+	for i := 0; i < len(path)-1; i++ {
+		u := path[i]
+		v := path[i+1]
+
+		if prices, ok := g.Prices[u]; ok {
+			if rate, exists := prices[v]; exists {
+				totalRate = totalRate.Mul(rate).Mul(fee)
+			} else {
+				return decimal.Zero
+			}
+		} else {
+			return decimal.Zero
+		}
+	}
+	return totalRate
 }

@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # 1. The Data Store (Queue)
+  # 1. Redis with Healthcheck (The Foundation)
   redis:
     image: redis:alpine
     container_name: trib-redis
@@ -11,8 +11,14 @@ services:
       - redis_data:/data
     command: redis-server --appendonly yes
     restart: always
+    # This acts as the "Traffic Light" for other services
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
-  # 2. (Optional) GUI to view your Redis data easily
+  # 2. Redis Commander (GUI)
   redis-commander:
     image: rediscommander/redis-commander:latest
     container_name: trib-gui
@@ -21,38 +27,36 @@ services:
     ports:
       - "8081:8081"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy # Waits for Redis PONG
 
+  # 3. The Trading Engine
   engine:
     build:
       context: .
       dockerfile: Dockerfile.engine
     container_name: trib-engine
-    depends_on:
-      - redis
-    environment:
-      - REDIS_ADDR=redis:6379  # Uses the service name 'redis'
     restart: always
-    networks:
-      - trib-net
+    environment:
+      - REDIS_ADDR=redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy # CRITICAL: Won't start until Redis is ready
+
+  # 4. The API Layer
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
     container_name: trib-api
     ports:
-      - "3000:3000" 
-    depends_on:
-      - redis
+      - "3000:3000"
+    restart: always
     environment:
       - REDIS_ADDR=redis:6379
-    restart: always
-    networks:
-      - trib-net
+    depends_on:
+      redis:
+        condition: service_healthy
 
 volumes:
   redis_data:
-
-networks:
-  trib-net:
-    driver: bridge
